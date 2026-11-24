@@ -256,9 +256,16 @@ class Puzzle:
         return count, bad
 
     def is_solved(self, g):
+        n = self.n
 
-        return all(all(row) for row in g) and self.errors(g)[0] == 0 and all({grid[r][c] for r in range(n)} == set(range(1, n+1)) for c in range(n))
-
+        return (
+            all(all(row) for row in g)
+            and self.errors(g)[0] == 0
+            and all(
+                {g[r][c] for r in range(n)} == set(range(1, n + 1))
+                for c in range(n)
+            )
+        )
     def to_dict(self):
         return {"n": self.n,
                 "cages": [{"op": c.op, "target": c.target,
