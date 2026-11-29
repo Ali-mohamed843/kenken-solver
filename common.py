@@ -1,398 +1,572 @@
-from __future__ import annotations
-import json, time
+import json
+import random
+import time
 from pathlib import Path
-from typing import Callable
 
-SAMPLE_PUZZLES = {
-    "4x4": {"n": 4, "cages": [
-        {"op": "+", "target": 3, "cells": [(0,0),(0,1)]}, {"op": "-", "target": 1, "cells": [(0,2),(0,3)]},
-        {"op": "-", "target": 1, "cells": [(1,0),(2,0)]}, {"op": "-", "target": 1, "cells": [(1,1),(1,2)]},
-        {"op": "-", "target": 1, "cells": [(1,3),(2,3)]}, {"op": "-", "target": 1, "cells": [(2,1),(3,1)]},
-        {"op": "-", "target": 1, "cells": [(2,2),(3,2)]}, {"op": "=", "target": 4, "cells": [(3,0)]},
-        {"op": "=", "target": 3, "cells": [(3,3)]}]},
-    "5x5": {"n": 5, "cages": [
-        {"op": "=", "target": 1, "cells": [(0,0)]}, {"op": "=", "target": 2, "cells": [(0,1)]}, {"op": "=", "target": 3, "cells": [(0,2)]}, {"op": "=", "target": 4, "cells": [(0,3)]}, {"op": "=", "target": 5, "cells": [(0,4)]},
-        {"op": "=", "target": 2, "cells": [(1,0)]}, {"op": "-", "target": 2, "cells": [(1,1),(1,2)]}, {"op": "-", "target": 1, "cells": [(1,3),(1,4)]},
-        {"op": "=", "target": 3, "cells": [(2,0)]}, {"op": "-", "target": 2, "cells": [(2,1),(2,2)]}, {"op": "-", "target": 1, "cells": [(2,3),(2,4)]},
-        {"op": "=", "target": 4, "cells": [(3,0)]}, {"op": "-", "target": 2, "cells": [(3,1),(3,2)]}, {"op": "-", "target": 1, "cells": [(3,3),(3,4)]},
-        {"op": "=", "target": 5, "cells": [(4,0)]}, {"op": "-", "target": 2, "cells": [(4,1),(4,2)]}, {"op": "-", "target": 1, "cells": [(4,3),(4,4)]}]},
-    "6x6": {"n": 6, "cages": [
-        {"op": "=", "target": 1, "cells": [(0,0)]}, {"op": "=", "target": 2, "cells": [(0,1)]}, {"op": "=", "target": 3, "cells": [(0,2)]}, {"op": "=", "target": 4, "cells": [(0,3)]}, {"op": "=", "target": 5, "cells": [(0,4)]}, {"op": "=", "target": 6, "cells": [(0,5)]},
-        {"op": "=", "target": 2, "cells": [(1,0)]}, {"op": "-", "target": 2, "cells": [(1,1),(1,2)]}, {"op": "-", "target": 1, "cells": [(1,3),(1,4)]}, {"op": "=", "target": 1, "cells": [(1,5)]},
-        {"op": "=", "target": 3, "cells": [(2,0)]}, {"op": "-", "target": 2, "cells": [(2,1),(2,2)]}, {"op": "-", "target": 1, "cells": [(2,3),(2,4)]}, {"op": "=", "target": 2, "cells": [(2,5)]},
-        {"op": "=", "target": 4, "cells": [(3,0)]}, {"op": "-", "target": 2, "cells": [(3,1),(3,2)]}, {"op": "-", "target": 1, "cells": [(3,3),(3,4)]}, {"op": "=", "target": 3, "cells": [(3,5)]},
-        {"op": "=", "target": 5, "cells": [(4,0)]}, {"op": "-", "target": 2, "cells": [(4,1),(4,2)]}, {"op": "-", "target": 1, "cells": [(4,3),(4,4)]}, {"op": "=", "target": 4, "cells": [(4,5)]},
-        {"op": "=", "target": 6, "cells": [(5,0)]}, {"op": "-", "target": 2, "cells": [(5,1),(5,2)]}, {"op": "-", "target": 1, "cells": [(5,3),(5,4)]}, {"op": "=", "target": 5, "cells": [(5,5)]}]}
-}
+OPERATIONS = ("+", "-", "*", "/", "=")
+OPERATION_SYMBOLS = {"+": "+", "-": "-", "*": "×", "/": "÷", "=": ""}
+SMALLEST_GRID_SIZE = 3
+LARGEST_GRID_SIZE = 9
+CAGE_LABELS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+TEXT_FORMAT_HEADER = "# KenKen puzzle: size, then the cage map (one label per cell), then 'label target op'"
 
-# def _make_sample(n):
-#     cages=[]
-#     for r in range(n):
-#         c=0
-#         while c<n:
-#             if c+1<n:
-#                 a=(r+c)%n+1; b=(r+c+1)%n+1
-#                 cages.append({"op":"+","target":a+b,"cells":[(r,c),(r,c+1)]}); c+=2
-#             else:
-#                 cages.append({"op":"=","target":(r+c)%n+1,"cells":[(r,c)]}); c+=1
-#     return {"n":n,"cages":cages}
-#
-# SAMPLE_PUZZLES={f"{n}x{n}":_make_sample(n) for n in (4,5,6,7,8,9)}
+
+class SolverStopped(Exception):
+    pass
+
 
 def normalize_puzzle(puzzle):
     normalized_puzzle = dict(puzzle)
-    normalized_puzzle["n"] = int(normalized_puzzle["n"])
+    normalized_puzzle["n"] = int(puzzle["n"])
 
-    normalized_puzzle["cages"] = [
-        {
-            **cage,
-            "cells": [
-                tuple(map(int, cell))
-                for cell in cage["cells"]
-            ]
-        }
-        for cage in normalized_puzzle["cages"]
-    ]
+    normalized_cages = []
+    for cage in puzzle["cages"]:
+        normalized_cells = []
+        for cell in cage["cells"]:
+            row, column = cell
+            normalized_cells.append((int(row), int(column)))
 
+        normalized_cage = dict(cage)
+        normalized_cage["target"] = int(cage["target"])
+        normalized_cage["cells"] = normalized_cells
+        normalized_cages.append(normalized_cage)
+
+    normalized_puzzle["cages"] = normalized_cages
     validate_puzzle(normalized_puzzle)
-
     return normalized_puzzle
 
+
 def validate_puzzle(puzzle):
-    n = int(puzzle["n"])
-    if not 3 <= n <= 9: raise ValueError("Grid size N must be from 3 through 9.")
-    seen = set()
+    grid_size = int(puzzle["n"])
+    if grid_size < SMALLEST_GRID_SIZE or grid_size > LARGEST_GRID_SIZE:
+        raise ValueError(f"Grid size N must be from {SMALLEST_GRID_SIZE} through {LARGEST_GRID_SIZE}.")
+
+    used_cells = set()
     for cage in puzzle["cages"]:
-        if cage.get("op") not in {"+", "-", "*", "/", "="}: raise ValueError("Unsupported cage operation.")
-        if not cage.get("cells"): raise ValueError("Every cage must contain at least one cell.")
-        if cage["op"] == "=" and len(cage["cells"]) != 1: raise ValueError("An '=' cage must contain one cell.")
-        for r,c in cage["cells"]:
-            if not (0 <= r < n and 0 <= c < n): raise ValueError(f"Cell {(r,c)} is outside the grid.")
-            if (r,c) in seen: raise ValueError(f"Cell {(r,c)} appears in more than one cage.")
-            seen.add((r,c))
-    if len(seen) != n*n: raise ValueError(f"Cages must cover all {n*n} cells (currently {len(seen)}).")
+        operation = cage.get("op")
+        cells = cage.get("cells")
+        target = cage.get("target")
 
-def empty_grid(n): return [[0 for _ in range(n)] for _ in range(n)]
+        if operation not in OPERATIONS:
+            raise ValueError(f"Unsupported cage operation: {operation!r}.")
+        if not cells:
+            raise ValueError("Every cage must contain at least one cell.")
+        if operation == "=" and len(cells) != 1:
+            raise ValueError(f"The cage with target {target} has no operation, so it must have one cell.")
+        if operation in ("-", "/") and len(cells) != 2:
+            raise ValueError(f"The '{operation}' cage with target {target} must have exactly two cells.")
 
-def cage_ok(values, op, target):
-    if not values or any(v == 0 for v in values): 
+        for row, column in cells:
+            cell_is_inside_grid = 0 <= row < grid_size and 0 <= column < grid_size
+            if not cell_is_inside_grid:
+                raise ValueError(f"Cell {(row, column)} is outside the grid.")
+            if (row, column) in used_cells:
+                raise ValueError(f"Cell {(row, column)} appears in more than one cage.")
+            used_cells.add((row, column))
+
+    cell_count = grid_size * grid_size
+    if len(used_cells) != cell_count:
+        raise ValueError(f"Cages must cover all {cell_count} cells (currently {len(used_cells)}).")
+
+
+def load_puzzle(path):
+    with open(path, encoding="utf-8") as puzzle_file:
+        return normalize_puzzle(json.load(puzzle_file))
+
+
+def save_puzzle(puzzle, path):
+    normalized_puzzle = normalize_puzzle(puzzle)
+
+    cages_for_json = []
+    for cage in normalized_puzzle["cages"]:
+        cells_as_lists = []
+        for row, column in cage["cells"]:
+            cells_as_lists.append([row, column])
+
+        cage_for_json = dict(cage)
+        cage_for_json["cells"] = cells_as_lists
+        cages_for_json.append(cage_for_json)
+    normalized_puzzle["cages"] = cages_for_json
+
+    file_path = Path(path)
+    file_path.parent.mkdir(parents=True, exist_ok=True)
+    json_text = json.dumps(normalized_puzzle, indent=2, ensure_ascii=False)
+    file_path.write_text(json_text + "\n", encoding="utf-8")
+
+
+def empty_grid(grid_size):
+    grid = []
+    for _ in range(grid_size):
+        grid.append([0] * grid_size)
+    return grid
+
+
+def copy_grid(grid):
+    copied_grid = []
+    for row_values in grid:
+        copied_grid.append(list(row_values))
+    return copied_grid
+
+
+def get_column_values(grid, column):
+    column_values = []
+    for row_values in grid:
+        column_values.append(row_values[column])
+    return column_values
+
+
+def get_cage_values(grid, cage):
+    cage_values = []
+    for row, column in cage["cells"]:
+        cage_values.append(grid[row][column])
+    return cage_values
+
+
+def count_distinct_filled_values(values):
+    distinct_values = set()
+    for value in values:
+        if value != 0:
+            distinct_values.add(value)
+    return len(distinct_values)
+
+
+def product_of(values):
+    product = 1
+    for value in values:
+        product *= value
+    return product
+
+
+def cage_is_satisfied(values, operation, target):
+    if not values or 0 in values:
         return True
-    
-    if op == "+": 
+
+    if operation == "+":
         return sum(values) == target
-    
-    if op == "*":
-        product = 1
-        for v in values: product *= v
-        return product == target
-    
-    if op == "-": 
-        return len(values) == 2 and abs(values[0]-values[1]) == target
-    
-    if op == "/":
-        return len(values) == 2 and max(values) % min(values) == 0 and max(values)//min(values) == target
+
+    if operation == "*":
+        return product_of(values) == target
+
+    if operation == "-":
+        if len(values) != 2:
+            return False
+        return abs(values[0] - values[1]) == target
+
+    if operation == "/":
+        if len(values) != 2:
+            return False
+        larger_value = max(values)
+        smaller_value = min(values)
+        return larger_value % smaller_value == 0 and larger_value // smaller_value == target
+
     return len(values) == 1 and values[0] == target
 
-def _cage_possible(values, cage, n):
-    vals = [v for v in values if v]
-    missing = len(values)-len(vals); op, target = cage["op"], cage["target"]
-    if not missing: return cage_ok(vals, op, target)
-    if op == "=": return target in range(1,n+1)
-    if op == "+": return sum(vals)+missing <= target <= sum(vals)+missing*n
-    if op == "*":
-        prod=1
-        for v in vals: prod *= v
-        return prod <= target and target % prod == 0 and prod*(n**missing) >= target
-    if op in ("-", "/"): return missing == 1 and len(values) == 2
+
+def cage_can_still_be_satisfied(values, cage, grid_size):
+    filled_values = []
+    for value in values:
+        if value != 0:
+            filled_values.append(value)
+    empty_cell_count = len(values) - len(filled_values)
+
+    operation = cage["op"]
+    target = cage["target"]
+
+    if empty_cell_count == 0:
+        return cage_is_satisfied(filled_values, operation, target)
+
+    if operation == "=":
+        return 1 <= target <= grid_size
+
+    if operation == "+":
+        smallest_possible_sum = sum(filled_values) + empty_cell_count * 1
+        largest_possible_sum = sum(filled_values) + empty_cell_count * grid_size
+        return smallest_possible_sum <= target <= largest_possible_sum
+
+    if operation == "*":
+        current_product = product_of(filled_values)
+        if target % current_product != 0:
+            return False
+        largest_possible_product = current_product * grid_size ** empty_cell_count
+        return current_product <= target <= largest_possible_product
+
+    if operation in ("-", "/"):
+        if len(values) != 2:
+            return False
+        if not filled_values:
+            return True
+        known_value = filled_values[0]
+        if operation == "-":
+            return known_value + target <= grid_size or known_value - target >= 1
+        return known_value * target <= grid_size or known_value % target == 0
+
     return False
 
+
 def fitness(grid, puzzle, normalized=False):
-    normalized_puzzle = puzzle if normalized else normalize_puzzle(puzzle)
+    if normalized:
+        normalized_puzzle = puzzle
+    else:
+        normalized_puzzle = normalize_puzzle(puzzle)
+
     grid_size = normalized_puzzle["n"]
+    valid_values = set(range(1, grid_size + 1))
     score = 0
 
-    valid_values = set(range(1, grid_size + 1))
-
-    for row in grid:
-        score += grid_size - len(set(value for value in row if value))
-        score += len([value for value in row if value not in valid_values])
+    for row_values in grid:
+        score += grid_size - count_distinct_filled_values(row_values)
+        for value in row_values:
+            if value not in valid_values:
+                score += 1
 
     for column in range(grid_size):
-        column_values = [grid[row][column] for row in range(grid_size)]
-        score += grid_size - len(set(value for value in column_values if value))
+        column_values = get_column_values(grid, column)
+        score += grid_size - count_distinct_filled_values(column_values)
 
     for cage in normalized_puzzle["cages"]:
-        values = [grid[row][column] for row, column in cage["cells"]]
+        cage_values = get_cage_values(grid, cage)
+        empty_cell_count = cage_values.count(0)
 
-        if any(value == 0 for value in values):
-            score += sum(value == 0 for value in values) + 1
+        if empty_cell_count > 0:
+            score += empty_cell_count + 1
 
-        elif not cage_ok(values, cage["op"], cage["target"]):
+        elif not cage_is_satisfied(cage_values, cage["op"], cage["target"]):
             score += 1
 
             if cage["op"] == "+":
-                score += min(abs(sum(values) - cage["target"]), 2 * grid_size) / (2 * grid_size) * 0.5
+                distance_from_target = abs(sum(cage_values) - cage["target"])
+                largest_distance = 2 * grid_size
+                score += min(distance_from_target, largest_distance) / largest_distance * 0.5
 
     return score
+
 
 def is_solved(grid, puzzle):
     normalized_puzzle = normalize_puzzle(puzzle)
     grid_size = normalized_puzzle["n"]
+    all_digits = set(range(1, grid_size + 1))
 
     if len(grid) != grid_size:
         return False
 
-    if not all(len(row) == grid_size for row in grid):
-        return False
+    for row_values in grid:
+        if len(row_values) != grid_size:
+            return False
+        if set(row_values) != all_digits:
+            return False
 
-    if not all(set(row) == set(range(1, grid_size + 1)) for row in grid):
-        return False
+    for column in range(grid_size):
+        if set(get_column_values(grid, column)) != all_digits:
+            return False
 
     for cage in normalized_puzzle["cages"]:
-        values = []
-
-        for cell in cage["cells"]:
-            row, column = cell
-            values.append(grid[row][column])
-
-        if not cage_ok(values, cage["op"], cage["target"]):
+        cage_values = get_cage_values(grid, cage)
+        if not cage_is_satisfied(cage_values, cage["op"], cage["target"]):
             return False
 
     return True
 
-def load_puzzle(path):
-    with open(path, encoding="utf-8") as f: return normalize_puzzle(json.load(f))
 
-def save_puzzle(puzzle, path):
-    p=normalize_puzzle(puzzle); p["cages"]=[{**c,"cells":[list(x) for x in c["cells"]]} for c in p["cages"]]
-    path=Path(path); path.parent.mkdir(parents=True,exist_ok=True)
-    path.write_text(json.dumps(p,indent=2,ensure_ascii=False)+"\n",encoding="utf-8")
-
-def run_with_metrics(solve_fn: Callable, puzzle, **kwargs):
-    start=time.perf_counter(); errors=[]
+def run_with_metrics(solve_function, puzzle, **solver_options):
+    start_time = time.perf_counter()
     try:
-        result=solve_fn(puzzle,**kwargs); grid=result.get("grid",empty_grid(puzzle["n"]))
-        solved=is_solved(grid,puzzle)
-        return {"time":time.perf_counter()-start,"steps":result.get("steps",0),"errors":errors,"solved":solved,"grid":grid,"result":result}
-    except Exception as exc:
-        errors.append(f"{type(exc).__name__}: {exc}")
-        return {"time":time.perf_counter()-start,"steps":0,"errors":errors,"solved":False,"grid":empty_grid(puzzle["n"]),"result":{}}
+        solver_result = solve_function(puzzle, **solver_options)
+        grid = solver_result.get("grid", empty_grid(int(puzzle["n"])))
+        solved = is_solved(grid, puzzle)
+    except Exception as error:
+        return {
+            "time": time.perf_counter() - start_time,
+            "steps": 0,
+            "errors": [f"{type(error).__name__}: {error}"],
+            "solved": False,
+            "grid": empty_grid(int(puzzle["n"])),
+        }
 
-
-# --- Reference GUI puzzle model and text format ---
-import random
-
-OPS = {"+": "+", "-": "-", "*": "×", "/": "÷", "=": ""}
+    return {
+        "time": time.perf_counter() - start_time,
+        "steps": solver_result.get("steps", 0),
+        "errors": [],
+        "solved": solved,
+        "grid": grid,
+    }
 
 
 class Cage:
-    def __init__(self, cells, op, target):
-        self.cells = list(cells)          
-        self.op = op                     
+    def __init__(self, cells, operation, target):
+        self.cells = list(cells)
+        self.operation = operation
         self.target = target
 
-    def ok(self, vals):
-        t, op = self.target, self.op
-        if op == "=":
-            return vals[0] == t
-        if op == "+":
-            return sum(vals) == t
-        if op == "*":
-            p = 1
-            for v in vals:
-                p *= v
-            return p == t
-        a, b = max(vals), min(vals)
-        if op == "-":
-            return len(vals) == 2 and a - b == t
-        if op == "/":
-            return len(vals) == 2 and a % b == 0 and a // b == t
-        return False
+    def is_satisfied(self, values):
+        return cage_is_satisfied(values, self.operation, self.target)
 
     def label(self):
-        return f"{self.target}{OPS[self.op]}"
+        return f"{self.target}{OPERATION_SYMBOLS[self.operation]}"
 
 
 class Puzzle:
-    def __init__(self, n, cages, solution=None):
-        self.n = n
+    def __init__(self, size, cages):
+        self.size = size
         self.cages = cages
-        self.solution = solution          
-        self.cage_of = [[-1] * n for _ in range(n)]
-        for k, cg in enumerate(cages):
-            for r, c in cg.cells:
-                self.cage_of[r][c] = k
+
+        self.cage_index_at = []
+        for _ in range(size):
+            self.cage_index_at.append([-1] * size)
+        for cage_index, cage in enumerate(cages):
+            for row, column in cage.cells:
+                self.cage_index_at[row][column] = cage_index
+
+    @classmethod
+    def from_dict(cls, puzzle):
+        normalized_puzzle = normalize_puzzle(puzzle)
+        cages = []
+        for cage in normalized_puzzle["cages"]:
+            cages.append(Cage(cage["cells"], cage["op"], cage["target"]))
+        return cls(normalized_puzzle["n"], cages)
+
+    def to_dict(self):
+        cages = []
+        for cage in self.cages:
+            cells_as_lists = []
+            for row, column in cage.cells:
+                cells_as_lists.append([row, column])
+            cages.append({"op": cage.operation, "target": cage.target, "cells": cells_as_lists})
+        return {"n": self.size, "cages": cages}
 
     def validate(self):
-        n = self.n
-        if any(self.cage_of[r][c] < 0 for r in range(n) for c in range(n)):
-            return "Every cell must belong to a cage."
-        for cg in self.cages:
-            if cg.op in "-/" and len(cg.cells) != 2:
-                return f"Cage {cg.label()} uses - or ÷, so it must have exactly 2 cells."
-            if cg.op == "=" and len(cg.cells) != 1:
-                return f"Cage {cg.label()} has no operation, so it must have 1 cell."
-        return None
+        normalize_puzzle(self.to_dict())
 
-    def errors(self, g):
-        """Return (number of violations, set of bad cells) for a full or partial grid."""
-        n, bad, count = self.n, set(), 0
-        for i in range(n):
-            for line in ([(i, c) for c in range(n)], [(r, i) for r in range(n)]):
-                seen = {}
-                for cell in line:
-                    v = g[cell[0]][cell[1]]
-                    if v:
-                        seen.setdefault(v, []).append(cell)
-                for cells in seen.values():
-                    if len(cells) > 1:
-                        count += len(cells) - 1
-                        bad.update(cells)
-        for cg in self.cages:
-            vals = [g[r][c] for r, c in cg.cells]
-            if all(vals) and not cg.ok(vals):
-                count += 1
-                bad.update(cg.cells)
-        return count, bad
+    def find_mistakes(self, grid):
+        mistake_count = 0
+        wrong_cells = set()
 
-    def is_solved(self, g):
-        n = self.n
+        for line_index in range(self.size):
+            row_cells = []
+            column_cells = []
+            for position in range(self.size):
+                row_cells.append((line_index, position))
+                column_cells.append((position, line_index))
 
-        return (
-            all(all(row) for row in g)
-            and self.errors(g)[0] == 0
-            and all(
-                {g[r][c] for r in range(n)} == set(range(1, n + 1))
-                for c in range(n)
-            )
-        )
-    def to_dict(self):
-        return {"n": self.n,
-                "cages": [{"op": c.op, "target": c.target,
-                           "cells": [list(x) for x in c.cells]} for c in self.cages]}
+            for line_cells in (row_cells, column_cells):
+                cells_by_value = {}
+                for row, column in line_cells:
+                    value = grid[row][column]
+                    if value != 0:
+                        cells_by_value.setdefault(value, []).append((row, column))
+
+                for cells_with_same_value in cells_by_value.values():
+                    if len(cells_with_same_value) > 1:
+                        mistake_count += len(cells_with_same_value) - 1
+                        wrong_cells.update(cells_with_same_value)
+
+        for cage in self.cages:
+            cage_values = []
+            for row, column in cage.cells:
+                cage_values.append(grid[row][column])
+            if 0 not in cage_values and not cage.is_satisfied(cage_values):
+                mistake_count += 1
+                wrong_cells.update(cage.cells)
+
+        return mistake_count, wrong_cells
+
+    def is_solved(self, grid):
+        if len(grid) != self.size:
+            return False
+        for row_values in grid:
+            if len(row_values) != self.size:
+                return False
+            for value in row_values:
+                if value < 1 or value > self.size:
+                    return False
+        mistake_count, _ = self.find_mistakes(grid)
+        return mistake_count == 0
 
 
-def generate(n, seed=None):
-    rnd = random.Random(seed)
-    base = [[(r + c) % n + 1 for c in range(n)] for r in range(n)]   # Latin square
-    rnd.shuffle(base)
-    cols = list(range(n))
-    rnd.shuffle(cols)
-    sym = list(range(1, n + 1))
-    rnd.shuffle(sym)
-    sol = [[sym[base[r][c] - 1] for c in cols] for r in range(n)]
+def random_latin_square(grid_size, random_generator):
+    base_square = []
+    for row in range(grid_size):
+        row_values = []
+        for column in range(grid_size):
+            row_values.append((row + column) % grid_size + 1)
+        base_square.append(row_values)
+    random_generator.shuffle(base_square)
 
-    free = {(r, c) for r in range(n) for c in range(n)}
+    column_order = list(range(grid_size))
+    random_generator.shuffle(column_order)
+
+    new_digit_for = list(range(1, grid_size + 1))
+    random_generator.shuffle(new_digit_for)
+
+    latin_square = []
+    for row in range(grid_size):
+        row_values = []
+        for column in column_order:
+            old_digit = base_square[row][column]
+            row_values.append(new_digit_for[old_digit - 1])
+        latin_square.append(row_values)
+    return latin_square
+
+
+def grow_random_cage(start_cell, free_cells, random_generator):
+    wanted_size = random_generator.choices([1, 2, 3, 4], weights=[8, 50, 30, 12])[0]
+    cage_cells = [start_cell]
+    free_cells.discard(start_cell)
+
+    while len(cage_cells) < wanted_size:
+        neighbour_options = []
+        for row, column in cage_cells:
+            for row_step, column_step in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                neighbour = (row + row_step, column + column_step)
+                if neighbour in free_cells:
+                    neighbour_options.append(neighbour)
+
+        if not neighbour_options:
+            break
+
+        next_cell = random_generator.choice(neighbour_options)
+        cage_cells.append(next_cell)
+        free_cells.discard(next_cell)
+
+    return cage_cells
+
+
+def choose_cage_rule(values, random_generator):
+    if len(values) == 1:
+        return "=", values[0]
+
+    if len(values) == 2:
+        larger_value = max(values)
+        smaller_value = min(values)
+        operation_options = ["+", "-", "*"]
+        if larger_value % smaller_value == 0:
+            operation_options += ["/", "/"]
+        operation = random_generator.choice(operation_options)
+
+        if operation == "+":
+            return operation, larger_value + smaller_value
+        if operation == "-":
+            return operation, larger_value - smaller_value
+        if operation == "*":
+            return operation, larger_value * smaller_value
+        return operation, larger_value // smaller_value
+
+    operation = random_generator.choice(["+", "*"])
+    if operation == "+":
+        return operation, sum(values)
+    return operation, product_of(values)
+
+
+def generate(grid_size, seed=None):
+    random_generator = random.Random(seed)
+    solution = random_latin_square(grid_size, random_generator)
+
+    free_cells = set()
+    for row in range(grid_size):
+        for column in range(grid_size):
+            free_cells.add((row, column))
+
+    start_cells = sorted(free_cells)
+    random_generator.shuffle(start_cells)
+
     cages = []
-    order = sorted(free)
-    rnd.shuffle(order)
-    for start in order:
-        if start not in free:
+    for start_cell in start_cells:
+        if start_cell not in free_cells:
             continue
-        size = rnd.choices([1, 2, 3, 4], weights=[8, 50, 30, 12])[0]
-        cells = [start]
-        free.discard(start)
-        while len(cells) < size:
-            opts = [(r + dr, c + dc) for r, c in cells for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1))
-                    if (r + dr, c + dc) in free]
-            if not opts:
-                break
-            nxt = rnd.choice(opts)
-            cells.append(nxt)
-            free.discard(nxt)
-        vals = [sol[r][c] for r, c in cells]
-        if len(cells) == 1:
-            op, t = "=", vals[0]
-        elif len(cells) == 2:
-            a, b = max(vals), min(vals)
-            choices = ["+", "-", "*"] + (["/", "/"] if a % b == 0 else [])
-            op = rnd.choice(choices)
-            t = {"+": a + b, "-": a - b, "*": a * b, "/": a // b if a % b == 0 else 0}[op]
+        cage_cells = grow_random_cage(start_cell, free_cells, random_generator)
+
+        solution_values = []
+        for row, column in cage_cells:
+            solution_values.append(solution[row][column])
+        operation, target = choose_cage_rule(solution_values, random_generator)
+
+        cages.append(Cage(cage_cells, operation, target))
+
+    return Puzzle(grid_size, cages)
+
+
+def cage_label(cage_index):
+    if cage_index < len(CAGE_LABELS):
+        return CAGE_LABELS[cage_index]
+    return f"c{cage_index}"
+
+
+def to_text(puzzle):
+    lines = [TEXT_FORMAT_HEADER, str(puzzle.size)]
+
+    for row in range(puzzle.size):
+        row_labels = []
+        for column in range(puzzle.size):
+            row_labels.append(cage_label(puzzle.cage_index_at[row][column]))
+        lines.append(" ".join(row_labels))
+
+    for cage_index, cage in enumerate(puzzle.cages):
+        if cage.operation == "=":
+            operation_text = ""
         else:
-            op = rnd.choice(["+", "*"])
-            t = sum(vals)
-            if op == "*":
-                t = 1
-                for v in vals:
-                    t *= v
-        cages.append(Cage(cells, op, t))
-    return Puzzle(n, cages, sol)
+            operation_text = cage.operation
+        lines.append(f"{cage_label(cage_index)} {cage.target}{operation_text}")
 
-
-LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
-
-
-def to_text(p):
-    lab = lambda k: LETTERS[k] if k < len(LETTERS) else f"c{k}"
-    lines = ["# KenKen puzzle: size, then the cage map (one label per cell), then 'label target op'",
-             str(p.n)]
-    for r in range(p.n):
-        lines.append(" ".join(lab(p.cage_of[r][c]) for c in range(p.n)))
-    for k, cg in enumerate(p.cages):
-        lines.append(f"{lab(k)} {cg.target}{cg.op if cg.op != '=' else ''}")
     return "\n".join(lines)
 
 
 def from_text(text):
-    lines = [ln.split("#")[0].strip() for ln in text.splitlines()]
-    lines = [ln for ln in lines if ln]
-    n = int(lines[0])
-    if not 2 <= n <= 9:
-        raise ValueError("Size must be 2..9")
-    grid = []
-    for ln in lines[1:n + 1]:
-        toks = ln.split()
-        if len(toks) == 1 and len(toks[0]) == n:
-            toks = list(toks[0])
-        if len(toks) != n:
-            raise ValueError(f"Row '{ln}' must have {n} labels")
-        grid.append(toks)
-    rules = {}
-    for ln in lines[n + 1:]:
-        toks = ln.replace("x", "*").replace("×", "*").replace("÷", "/").split()
-        lab, rest = toks[0], "".join(toks[1:])
-        op = rest[-1] if rest and rest[-1] in "+-*/=" else "="
-        num = rest[:-1] if rest and rest[-1] in "+-*/=" else rest
-        rules[lab] = (op, int(num))
-    groups = {}
-    for r in range(n):
-        for c in range(n):
-            groups.setdefault(grid[r][c], []).append((r, c))
+    lines = []
+    for raw_line in text.splitlines():
+        line = raw_line.split("#")[0].strip()
+        if line:
+            lines.append(line)
+
+    if not lines:
+        raise ValueError("The puzzle text is empty.")
+    try:
+        grid_size = int(lines[0])
+    except ValueError:
+        raise ValueError(f"The first line must be the grid size, not '{lines[0]}'.")
+    if grid_size < SMALLEST_GRID_SIZE or grid_size > LARGEST_GRID_SIZE:
+        raise ValueError(f"Size must be {SMALLEST_GRID_SIZE}..{LARGEST_GRID_SIZE}")
+    if len(lines) < grid_size + 1:
+        raise ValueError(f"Expected {grid_size} rows of cage labels after the size.")
+
+    label_grid = []
+    for line in lines[1:grid_size + 1]:
+        row_labels = line.split()
+        if len(row_labels) == 1 and len(row_labels[0]) == grid_size:
+            row_labels = list(row_labels[0])
+        if len(row_labels) != grid_size:
+            raise ValueError(f"Row '{line}' must have {grid_size} labels")
+        label_grid.append(row_labels)
+
+    rule_by_label = {}
+    for line in lines[grid_size + 1:]:
+        parts = line.split()
+        label = parts[0]
+        rule_text = "".join(parts[1:])
+        rule_text = rule_text.replace("x", "*").replace("×", "*").replace("÷", "/")
+
+        if rule_text and rule_text[-1] in "+-*/=":
+            operation = rule_text[-1]
+            number_text = rule_text[:-1]
+        else:
+            operation = "="
+            number_text = rule_text
+
+        try:
+            target = int(number_text)
+        except ValueError:
+            raise ValueError(f"Cage '{label}' has an invalid rule: '{rule_text}'.")
+        rule_by_label[label] = (operation, target)
+
+    cells_by_label = {}
+    for row in range(grid_size):
+        for column in range(grid_size):
+            label = label_grid[row][column]
+            cells_by_label.setdefault(label, []).append((row, column))
+
     cages = []
-    for lab, cells in groups.items():
-        if lab not in rules:
-            raise ValueError(f"No rule given for cage '{lab}'")
-        op, t = rules[lab]
-        cages.append(Cage(cells, op, t))
-    return Puzzle(n, cages)
+    for label, cells in cells_by_label.items():
+        if label not in rule_by_label:
+            raise ValueError(f"No rule given for cage '{label}'")
+        operation, target = rule_by_label[label]
+        cages.append(Cage(cells, operation, target))
 
-
-
-class Stopped(Exception):
-    pass
-
-
-class Context:
-    def __init__(self, emit, stop_event, time_limit):
-        self.emit, self.stop_event = emit, stop_event
-        self.t0 = time.time()
-        self.deadline = self.t0 + time_limit
-        self.reason = ""
-
-    def check(self):
-        if self.stop_event.is_set():
-            self.reason = "stopped by user"
-            raise Stopped
-        if time.time() > self.deadline:
-            self.reason = "time limit reached"
-            raise Stopped
-
-    def elapsed(self):
-        return time.time() - self.t0
-
-
-def result(algo, p, grid, ctx, work, note):
-    grid = [row[:] for row in grid] if grid else None
-    cost = p.errors(grid)[0] if grid else None
-    solved = bool(grid) and p.is_solved(grid)
-    return dict(algo=algo, grid=grid, solved=solved, cost=cost, time=ctx.elapsed(), work=work, note=note)
+    return Puzzle(grid_size, cages)

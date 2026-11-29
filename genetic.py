@@ -1,14 +1,7 @@
-"""Genetic Algorithm for KenKen.
-
-Representation: N x N grid, every row a permutation of 1..N (row constraint
-always satisfied). Columns and cages are scored by common.fitness().
-Public API: init_population, select, crossover, mutate, solve.
-"""
-from __future__ import annotations
 import random
 import time
 
-from common import normalize_puzzle, fitness, is_solved
+from common import normalize_puzzle, fitness
 
 
 def _latin_square(n):
@@ -55,23 +48,6 @@ def init_population(puzzle, size):
     return population
 
 
-def select(pop, puzzle, k=3, normalized=True):
-    nop = min(k, len(pop))
-    contenders = random.sample(pop, nop)
-
-    best = contenders[0]
-    best_fitness = fitness(best, puzzle, normalized)
-
-    for grid in contenders[1:]:
-        current_fitness = fitness(grid, puzzle, normalized)
-
-        if current_fitness < best_fitness:
-            best = grid
-            best_fitness = current_fitness
-
-    return best
-
-
 def crossover(parent1, parent2):
     """Row-wise uniform crossover (children rows stay permutations)."""
     child = []
@@ -80,7 +56,6 @@ def crossover(parent1, parent2):
             child.append(parent1[row])
         else:
             child.append(parent2[row])
-            # check dublicates if required
     return child
 
 
@@ -91,19 +66,36 @@ def mutate(grid, rate=0.3):
     for row in range(n):
         if random.random() < rate:
             cell1, cell2 = random.sample(range(n), 2)
-            # swapping cells
             child[row][cell1], child[row][cell2] = child[row][cell2], child[row][cell1]
     if random.random() < rate / 2:
         row1, row2 = random.sample(range(n), 2)
-        # swapping rows
         child[row1], child[row2] = child[row2], child[row1]
     return child
 
 
+def select_parent(scored, tournament_size):
+    """Tournament selection: best of `tournament_size` random individuals."""
+    return min(random.sample(scored, tournament_size), key=lambda item: item[0])[1]
+
+
+def make_offspring(scored, tournament_size, crossover_rate, mutation_rate):
+    parent1 = select_parent(scored, tournament_size)
+    parent2 = select_parent(scored, tournament_size)
+    if random.random() < crossover_rate:
+        child = crossover(parent1, parent2)
+    else:
+        child = parent1
+    return mutate(child, mutation_rate)
+
+
 def solve(puzzle, on_step=None, time_limit=60, population_size=200,
-          mutation_rate=0.3, elite=4, stall_limit=300):
+          mutation_rate=0.3, elite=4, stall_limit=300, generations=0,
+          crossover_rate=1.0, tournament_size=3):
 
     normalized_puzzle = normalize_puzzle(puzzle)
+    population_size = max(2, population_size)
+    tournament_size = max(1, min(tournament_size, population_size))
+    elite = max(0, min(elite, population_size - 1))
     start = time.perf_counter()
 
     def score(population):
@@ -124,7 +116,8 @@ def solve(puzzle, on_step=None, time_limit=60, population_size=200,
     generation = 0
     stall = 0
 
-    while best_fit != 0 and time.perf_counter() - start < time_limit:
+    while (best_fit != 0 and time.perf_counter() - start < time_limit
+           and (not generations or generation < generations)):
         generation += 1
 
         new_pop = []
@@ -133,14 +126,7 @@ def solve(puzzle, on_step=None, time_limit=60, population_size=200,
             new_pop.append(grid[:])
 
         while len(new_pop) < population_size:
-            parent1 = min(random.sample(scored, 3), key=lambda item: item[0])[1]
-            parent2 = min(random.sample(scored, 3), key=lambda item: item[0])[1]
-
-            offspring = crossover(parent1, parent2)
-
-            mutated_offspring = mutate(offspring, mutation_rate)
-
-            new_pop.append(mutated_offspring)
+            new_pop.append(make_offspring(scored, tournament_size, crossover_rate, mutation_rate))
 
         scored = score(new_pop)
 
@@ -154,8 +140,7 @@ def solve(puzzle, on_step=None, time_limit=60, population_size=200,
         else:
             stall += 1
 
-        # Stagnation: keep best, re-randomise the rest.
-        if stall >= stall_limit:
+        if stall_limit and stall >= stall_limit:
             fresh = init_population(normalized_puzzle, population_size - elite)
 
             elite_grids = []
@@ -177,15 +162,3 @@ def solve(puzzle, on_step=None, time_limit=60, population_size=200,
         "solved": best_fit == 0,
         "steps": generation
     }
-
-
-# if __name__ == "__main__":
-#     from common import generate
-#     for n, seed in ((4, 14),(5,15),(6,16),(7,17),(8,18),(9,19)):
-#         puzzle = generate(n, seed=seed).to_dict()
-#         # print(puzzle)
-#         t = time.perf_counter()
-#         out = solve(puzzle, time_limit=30)
-#         print(fitness(out["grid"],puzzle))
-#         print(f"{n}x{n}: solved={out['solved']} gens={out['steps']} {time.perf_counter()-t:.2f}s")
-#         for row in out["grid"]: print("  ", row)

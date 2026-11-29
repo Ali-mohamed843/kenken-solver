@@ -1,47 +1,45 @@
-
-from threading import Event
+import time
 
 from common import (
+    Puzzle,
     normalize_puzzle,
     empty_grid,
-    _cage_possible,
+    copy_grid,
+    cage_can_still_be_satisfied,
     is_solved,
-    Context,
-    Stopped,
-    result as build_result
 )
 
 
-def is_valid(grid, puzzle, r, c, v):
-    n = puzzle["n"]
+class TimeLimitReached(Exception):
+    pass
 
-    # Check 1: value must be between 1 and n
-    if v < 1 or v > n:
+
+def is_valid(grid, puzzle, row, column, value):
+    grid_size = puzzle["n"]
+
+    if value < 1 or value > grid_size:
         return False
 
-    # Check 2: check the row
-    for col in range(n):
-        if col != c and grid[r][col] == v:
+    for other_column in range(grid_size):
+        if other_column != column and grid[row][other_column] == value:
             return False
 
-    # Check 3: check the column
-    for row in range(n):
-        if row != r and grid[row][c] == v:
+    for other_row in range(grid_size):
+        if other_row != row and grid[other_row][column] == value:
             return False
 
-    # Check 4: check the cage
     for cage in puzzle["cages"]:
-        if (r, c) in cage["cells"]:
+        if (row, column) in cage["cells"]:
 
-            values = [
-                grid[row][col]
-                for row, col in cage["cells"]
+            cage_values = [
+                grid[cage_row][cage_column]
+                for cage_row, cage_column in cage["cells"]
             ]
 
-            index = cage["cells"].index((r, c))
-            values[index] = v
+            position_in_cage = cage["cells"].index((row, column))
+            cage_values[position_in_cage] = value
 
-            if not _cage_possible(values, cage, n):
+            if not cage_can_still_be_satisfied(cage_values, cage, grid_size):
                 return False
 
             break
@@ -50,54 +48,55 @@ def is_valid(grid, puzzle, r, c, v):
 
 
 def pick_next_cell(grid, puzzle):
-    n = puzzle["n"]
+    grid_size = puzzle["n"]
 
     best_cell = None
-    min_options = n + 1
+    fewest_options = grid_size + 1
 
-    for r in range(n):
-        for c in range(n):
+    for row in range(grid_size):
+        for column in range(grid_size):
 
-            if grid[r][c] == 0:
+            if grid[row][column] == 0:
 
-                options = []
+                possible_values = []
 
-                for v in range(1, n + 1):
-                    if is_valid(grid, puzzle, r, c, v):
-                        options.append(v)
+                for value in range(1, grid_size + 1):
+                    if is_valid(grid, puzzle, row, column, value):
+                        possible_values.append(value)
 
-                if len(options) < min_options:
-                    min_options = len(options)
-                    best_cell = (r, c)
+                if len(possible_values) < fewest_options:
+                    fewest_options = len(possible_values)
+                    best_cell = (row, column)
 
-                if min_options == 0:
+                if fewest_options == 0:
                     return best_cell
 
     return best_cell
 
 
-def solve(puzzle, on_step=None, time_limit=60):
+def solve(puzzle, on_step=None, time_limit=60, step_delay=0):
 
-    normalized_puzzle = normalize_puzzle(puzzle.to_dict())
+    if isinstance(puzzle, Puzzle):
+        puzzle = puzzle.to_dict()
+    normalized_puzzle = normalize_puzzle(puzzle)
 
-    n = normalized_puzzle["n"]
-    grid = empty_grid(n)
+    grid_size = normalized_puzzle["n"]
+    grid = empty_grid(grid_size)
 
     steps = 0
+    deadline = time.perf_counter() + time_limit
 
-    ctx = Context(
-        emit=None,
-        stop_event=Event(),
-        time_limit=time_limit
-    )
+    best_grid = copy_grid(grid)
+    best_filled_count = 0
 
-    best_grid = [row[:] for row in grid]
-    best_count = 0
+    def check_time():
+        if time.perf_counter() > deadline:
+            raise TimeLimitReached
 
     def backtrack():
-        nonlocal steps, best_grid, best_count
+        nonlocal steps, best_grid, best_filled_count
 
-        ctx.check()
+        check_time()
 
         if is_solved(grid, normalized_puzzle):
             return True
@@ -107,55 +106,53 @@ def solve(puzzle, on_step=None, time_limit=60):
         if cell is None:
             return False
 
-        r, c = cell
+        row, column = cell
 
-        for v in range(1, n + 1):
+        for value in range(1, grid_size + 1):
 
-            ctx.check()
+            check_time()
 
-            if is_valid(grid, normalized_puzzle, r, c, v):
+            if is_valid(grid, normalized_puzzle, row, column, value):
 
-                grid[r][c] = v
+                grid[row][column] = value
                 steps += 1
 
-                filled_cells = sum(
+                filled_cell_count = sum(
                     1
-                    for row in grid
-                    for value in row
-                    if value != 0
+                    for row_values in grid
+                    for cell_value in row_values
+                    if cell_value != 0
                 )
 
-                if filled_cells > best_count:
-                    best_count = filled_cells
-                    best_grid = [row[:] for row in grid]
+                if filled_cell_count > best_filled_count:
+                    best_filled_count = filled_cell_count
+                    best_grid = [row_values[:] for row_values in grid]
 
                 if on_step:
-                    on_step([row[:] for row in grid], steps)
+                    on_step([row_values[:] for row_values in grid], steps)
+
+                if step_delay > 0:
+                    time.sleep(step_delay / 1000)
 
                 if backtrack():
                     return True
 
-                grid[r][c] = 0
+                grid[row][column] = 0
 
         return False
 
+    no_solution = False
     try:
         solved = backtrack()
-
-    except Stopped:
+        no_solution = not solved
+    except TimeLimitReached:
         solved = False
 
-    final_grid = grid if solved else best_grid
+    final_grid = copy_grid(grid) if solved else best_grid
 
-    final_result = build_result(
-        "Backtracking",
-        puzzle,
-        final_grid,
-        ctx,
-        steps,
-        ctx.reason or ("Solution found" if solved else "No solution found")
-    )
-
-    final_result["steps"] = steps
-
-    return final_result
+    return {
+        "grid": final_grid,
+        "solved": solved,
+        "steps": steps,
+        "no_solution": no_solution,
+    }
