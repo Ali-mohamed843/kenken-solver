@@ -34,6 +34,17 @@ Only the Python standard library is needed (Tkinter for the GUI).
 | `common.py` | Puzzle model, constraint checks, fitness, generator, text format |
 | `puzzles.py` | Sample puzzles |
 | `benchmark.py` | Command-line benchmark |
+| `docs/` | Project report and figures (see below) |
+
+## Report and documentation
+
+The full project report is in the `docs` folder:
+
+- [`docs/KenKen_Solver_Report.pdf`](docs/KenKen_Solver_Report.pdf): the report, ready to read or print.
+- [`docs/KenKen_Solver_Report.docx`](docs/KenKen_Solver_Report.docx): the same report in Word, for editing.
+- [`docs/figures/`](docs/figures/): all diagrams, charts and screenshots as PNG files (useful for slides).
+
+The report covers the project idea, main functionalities, similar applications, a literature review, the dataset, the three algorithms, the design diagrams (architecture, use case, class, sequence and flowcharts), five experiments with their results, the development platform and each team member's role.
 
 ## The algorithms
 
@@ -71,18 +82,18 @@ Only the Python standard library is needed (Tkinter for the GUI).
 
 ## Benchmark results
 
-One run per puzzle, 30 s time limit, with the default values from the *Settings* window (population 150, 1000 generations, mutation 0.15, crossover 0.9, tournament 3, elitism 2, restart after 150, MA local search 40). GA and MA are random, so results change from run to run.
+Same numbers as Experiment 1 in the report: 5 runs per puzzle, 30 s time limit, with the default values from the *Settings* window (population 150, 1000 generations, mutation 0.15, crossover 0.9, tournament 3, elitism 2, restart after 150, MA local search 40). Each cell shows solved runs out of 5, average time per run, and average accuracy.
 
 | Puzzle | Backtracking | Genetic | Memetic |
 |---|---|---|---|
-| 4x4 | ✔ 0.002 s | ✔ 0.01 s | ✔ 0.07 s |
-| 5x5 | ✔ 0.003 s | ✘ 1000 gens, 3.2 s (80% accuracy) | ✔ 0.42 s |
-| 6x6 | ✔ 0.008 s | ✘ 1000 gens, 4.3 s (77%) | ✔ 1.98 s |
-| 7x7 | ✔ 0.024 s | ✘ 1000 gens, 5.1 s (83%) | ✔ 14.1 s |
-| 8x8 | ✔ 0.061 s | ✘ 1000 gens, 6.2 s (71%) | ✔ 19.9 s |
-| 9x9 | ✔ 0.252 s | ✘ 1000 gens, 7.8 s (62%) | ✘ timeout (72%) |
+| 4x4 | 5/5, 0.001 s | 5/5, 0.02 s | 5/5, 0.07 s |
+| 5x5 | 5/5, 0.003 s | 2/5, 2.56 s (91%) | 5/5, 0.66 s |
+| 6x6 | 5/5, 0.008 s | 1/5, 3.97 s (86%) | 5/5, 1.50 s |
+| 7x7 | 5/5, 0.024 s | 0/5, 5.03 s (78%) | 4/5, 11.7 s (99%) |
+| 8x8 | 5/5, 0.061 s | 0/5, 6.09 s (68%) | 2/5, 23.7 s (88%) |
+| 9x9 | 5/5, 0.27 s | 0/5, 8.36 s (61%) | 1/5, 29.8 s (83%) |
 
-✔ = solved. ✘ = not solved: GA hit the generation limit and MA hit the time limit. Accuracy is the share of rows, columns and cages that are correct in the best grid found.
+Accuracy is the share of rows, columns and cages that are correct in the grid returned (100% when every run solved it). The GA's failed runs stopped at the 1000-generation limit; with 10,000 generations it solved the 5x5 in 4 of 5 runs (report, Experiment 4). The MA's failed runs hit the time limit.
 
 ## Strengths and weaknesses
 
@@ -90,8 +101,8 @@ One run per puzzle, 30 s time limit, with the default values from the *Settings*
 |---|---|---|---|
 | Finds a solution if one exists | Always | Not guaranteed | Not guaranteed |
 | Can prove "no solution" | Yes | No | No |
-| Speed (in this project) | Fastest: under 0.3 s up to 9x9 | Solves small grids. Bigger grids get close but usually not solved | Solved up to 8x8 in seconds. 9x9 needs more time |
+| Speed (in this project) | Fastest: under 0.3 s up to 9x9 | Reliable only on 4x4; gets close on bigger grids | Reliable up to 6x6, mostly 7x7, sometimes 8x8 and 9x9 |
 | Result if stopped early | Partly filled grid | Best grid so far (complete, with a few mistakes) | Best grid so far |
 | Main weakness | Worst case is exponential | Gets stuck in local optima | Each generation is expensive (local search) |
 
-**Conclusion:** for a well-defined logic puzzle like KenKen, a constraint-aware backtracking search is the best method. The GA shows how an evolutionary search can approach the problem. The MA shows that adding local search to a GA makes it much stronger: with the same settings it solved puzzles up to 8x8, while the plain GA only solved the 4x4 in this run.
+**Conclusion:** for a well-defined logic puzzle like KenKen, a constraint-aware backtracking search is the best method. The GA shows how an evolutionary search can approach the problem. The MA shows that adding local search to a GA makes it much stronger: with the same settings it solved every run up to 6x6 and most 7x7 runs, while the plain GA solved nothing above 6x6.

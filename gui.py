@@ -22,7 +22,6 @@ ARROW_KEY_STEPS = {"Up": (-1, 0), "Down": (1, 0), "Left": (0, -1), "Right": (0, 
 TEXT_FORMAT_HELP = ("Line 1: size N (3-9). Next N lines: a cage label per cell (same label = same cage).\n"
                     "Then per cage: label target op, e.g. 'A 12+', 'B 2/', 'C 3' (op: + - * / or none).")
 
-# (key, label, type, default, smallest, largest, spin step)
 SETTINGS = [
     ("step_delay", "Backtracking step delay (ms)", int, 0, 0, 1000, 10),
     ("population_size", "Population size", int, 150, 2, 5000, 10),
