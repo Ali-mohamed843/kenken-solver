@@ -1,6 +1,6 @@
 import time
 
-from common import (
+from core.common import (
     Puzzle,
     normalize_puzzle,
     empty_grid,
@@ -155,4 +155,54 @@ def solve(puzzle, on_step=None, time_limit=60, step_delay=0):
         "solved": solved,
         "steps": steps,
         "no_solution": no_solution,
+    }
+
+
+def count_solutions(puzzle, limit=None, time_limit=600):
+
+    if isinstance(puzzle, Puzzle):
+        puzzle = puzzle.to_dict()
+    normalized_puzzle = normalize_puzzle(puzzle)
+
+    grid_size = normalized_puzzle["n"]
+    grid = empty_grid(grid_size)
+    deadline = time.perf_counter() + time_limit
+    solutions = []
+
+    def search():
+        if time.perf_counter() > deadline:
+            raise TimeLimitReached
+
+        if is_solved(grid, normalized_puzzle):
+            solutions.append(copy_grid(grid))
+            return limit is not None and len(solutions) >= limit
+
+        cell = pick_next_cell(grid, normalized_puzzle)
+
+        if cell is None:
+            return False
+
+        row, column = cell
+
+        for value in range(1, grid_size + 1):
+            if is_valid(grid, normalized_puzzle, row, column, value):
+                grid[row][column] = value
+                if search():
+                    return True
+                grid[row][column] = 0
+
+        return False
+
+    start_time = time.perf_counter()
+    try:
+        stopped_at_limit = search()
+        complete = not stopped_at_limit
+    except TimeLimitReached:
+        complete = False
+
+    return {
+        "count": len(solutions),
+        "complete": complete,
+        "solutions": solutions,
+        "time": time.perf_counter() - start_time,
     }

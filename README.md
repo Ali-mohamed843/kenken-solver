@@ -7,34 +7,45 @@ Solves KenKen puzzles (3x3 to 9x9) with three algorithms: **Backtracking**, a **
 ```
 python main.py                      # GUI
 python benchmark.py --runs 3        # command-line benchmark (add --csv out.csv)
+python count_solutions.py           # how many solutions each sample puzzle has
 ```
 
 Only the Python standard library is needed (Tkinter for the GUI).
 
+**Note on `benchmark.py`:** it calls each solver with only a time limit, so the GA and MA run with the built-in defaults of their `solve()` functions (GA: population 200, mutation 0.3, elitism 4, restart after 300, no generation limit; MA: population 20, mutation 0.3, elitism 2, restart after 40, 600 local-search steps). These differ from the *Settings* window defaults used in the report's experiments, so its numbers are not the same as the tables below. Options: `--algorithms`, `--sizes` (4 to 9), `--runs` (default 1), `--time-limit` (default 30 s), `--csv`, and the GA/MA operators `--selection` (tournament, roulette, rank), `--crossover` (row_uniform, one_point), `--mutation` (swap, inversion, scramble) and `--survivor` (generational, mu_plus_lambda).
+
 ## Features
 
+- **Grouped toolbar:** the buttons sit in three labelled boxes: *Puzzle*, *Play by hand* and *Solve*.
 - **Choose a solver:** Backtracking, Genetic or Memetic, from the GUI dropdown.
 - **Input puzzles:** sample puzzles (4x4 to 9x9), random puzzle generator, typed text format (*Enter…*), and load/save as `.txt` or `.json`.
-- **Play by hand:** click a cell and type digits. *Check* highlights mistakes.
-- **Watch the solving process:** the grid updates live, with the step count, elapsed time and number of mistakes. *Backtracking step delay* slows the search down so you can follow it.
+- **Play by hand:** click a cell and type digits; the selected cell's row and column are shaded, and wrong digits turn red as soon as they are typed. *Check* highlights every broken rule.
+- **Watch the solving process:** the grid updates live. A *Live progress* panel shows the operators in use, a time bar, and the generation (or placements), best fitness (or filled cells) and accuracy. A live chart draws the best fitness per generation for the GA and MA, or the filled cells per placement for backtracking. *Backtracking step delay* slows the search down so you can follow it.
 - **Results table:** every run adds a row: algorithm, correct or not, number of violations, time, work (placements or generations), and a note (solved, time limit, stopped, no solution…). Click a row to show that algorithm's grid on the board.
-- **Settings… button:** opens a window to tune the algorithms: population size, generations, mutation rate, crossover rate, tournament size, elitism, restart after N stuck generations, MA local-search steps, backtracking step delay and time limit. Values are kept after closing it, and *Reset defaults* restores them.
-- **Performance metrics:** *Compare / Benchmark* runs the algorithms several times and shows success rate, average and minimum time, steps, constraint accuracy and mistakes, with bar charts and CSV export.
+- **Settings… button:** opens a window to tune the algorithms: population size, generations, mutation rate, crossover rate, tournament size, elitism, restart after N stuck generations, MA local-search steps, backtracking step delay and time limit, plus the GA/MA operators: parent selection (tournament, roulette wheel, rank), crossover (row uniform, one-point), mutation (swap, inversion, scramble) and survivor selection (generational + elitism, (mu + lambda)). The defaults are the first choice of each. Values are kept after closing it, and *Reset defaults* restores them.
+- **Performance metrics:** *Compare / Benchmark* runs the algorithms several times and shows success rate, average and minimum time, steps, constraint accuracy and mistakes, with a progress bar for the batch. Rows are shaded by how many runs solved. Three bar charts show the success rate, the average time (log scale) and the accuracy, and a graph shows the best fitness of every GA and MA run against time, with the average of each method. *Save CSV…* exports the table and *Save charts…* saves the charts as a PNG (this uses Pillow if it is installed; otherwise the charts are saved as PostScript files).
 
-## Files
+## Project structure
 
-| File | Purpose |
-|---|---|
-| `main.py` | Entry point (starts the GUI) |
-| `gui.py` | Main window: board, input, solving, live progress, results table, settings window |
-| `compare_window.py` | Side-by-side comparison of the algorithms, with charts |
-| `backtracking.py` | Backtracking search |
-| `genetic.py` | Genetic Algorithm |
-| `memetic.py` | Memetic Algorithm (GA plus local search) |
-| `common.py` | Puzzle model, constraint checks, fitness, generator, text format |
-| `puzzles.py` | Sample puzzles |
-| `benchmark.py` | Command-line benchmark |
-| `docs/` | Project report and figures (see below) |
+```
+ken/
+├── main.py                  # Run the app: python main.py
+├── benchmark.py             # Command-line benchmark: python benchmark.py
+├── count_solutions.py       # Counts the solutions of the sample puzzles or of a puzzle file
+├── algorithms/
+│   ├── backtracking.py      # Backtracking search, and count_solutions() for an exhaustive search
+│   ├── genetic.py           # Genetic Algorithm
+│   └── memetic.py           # Memetic Algorithm (GA plus local search)
+├── gui/
+│   ├── gui.py               # Main window: board, input, solving, live progress, results table, settings
+│   └── compare_window.py    # Side-by-side comparison of the algorithms, with charts
+├── core/
+│   ├── common.py            # Puzzle model, constraint checks, fitness, generator, text format
+│   └── puzzles.py           # Sample puzzles (generated with fixed seeds 14 to 19)
+└── docs/                    # Project report and figures (see below)
+```
+
+Always start the program from the project folder with `python main.py` (or `python benchmark.py`, `python count_solutions.py`). The files inside the folders are modules, not scripts, so they are not meant to be run on their own.
 
 ## Report and documentation
 
@@ -44,7 +55,11 @@ The full project report is in the `docs` folder:
 - [`docs/KenKen_Solver_Report.docx`](docs/KenKen_Solver_Report.docx): the same report in Word, for editing.
 - [`docs/figures/`](docs/figures/): all diagrams, charts and screenshots as PNG files (useful for slides).
 
-The report covers the project idea, main functionalities, similar applications, a literature review, the dataset, the three algorithms, the design diagrams (architecture, use case, class, sequence and flowcharts), five experiments with their results, the development platform and each team member's role.
+The report follows eight sections: introduction and overview (idea, objectives, functionalities, similar applications), literature review, proposed solution and system design (inputs and outputs, states, actions and state space, constraints, block diagram, architecture, use case, class and sequence diagrams, dataset), the implemented algorithms (pseudocode, flowcharts, parameters, correctness checks, optimizations, complexity), nine experiments with their results (including separate per-generation plots for the GA and MA, the example puzzle from the project description, the effect of parent selection, crossover rate, population size and elitism, and a comparison of the operator types), analysis and discussion, conclusion and future work, and references. The appendices list each team member's level, department and role, and a user guide.
+
+## Test puzzles
+
+The sample puzzles are generated by `generate(N, seed)` in `core/common.py`, which computes every cage rule from a hidden random Latin square, so each puzzle has at least one solution. The generator does not check that the solution is unique. An exhaustive search (`python count_solutions.py`) shows that the 4x4 and 6x6 sample puzzles have **3 solutions** each and the 5x5, 7x7, 8x8 and 9x9 puzzles have exactly one. It uses `count_solutions()` in `algorithms/backtracking.py`, which is the backtracking search changed to keep going after each solution. Options: `--sizes`, `--file` (a puzzle saved from the GUI as `.txt` or `.json`), `--limit` (stop after this many solutions), `--time-limit` and `--show` (print every solution). A run is counted as correct if its grid satisfies every rule (`is_solved()`), so any of the valid solutions counts.
 
 ## The algorithms
 

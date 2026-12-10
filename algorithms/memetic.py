@@ -2,8 +2,8 @@ import math
 import random
 import time
 
-from common import normalize_puzzle, fitness
-from genetic import init_population, make_offspring
+from core.common import normalize_puzzle, fitness
+from algorithms.genetic import init_population, make_offspring, check_methods
 
 
 def local_search(grid, normalized_puzzle, fitness_function,
@@ -41,8 +41,10 @@ def local_search(grid, normalized_puzzle, fitness_function,
 
 def solve(puzzle, on_step=None, time_limit=60, population_size=20,
           mutation_rate=0.3, elite=2, ls_steps=600, stall_limit=40,
-          generations=0, crossover_rate=1.0, tournament_size=3):
+          generations=0, crossover_rate=1.0, tournament_size=3, selection="tournament",
+          crossover_method="row_uniform", mutation="swap", survivor="generational"):
 
+    check_methods(selection, crossover_method, mutation, survivor)
     normalized_puzzle = normalize_puzzle(puzzle)
     population_size = max(2, population_size)
     tournament_size = max(1, min(tournament_size, population_size))
@@ -82,16 +84,28 @@ def solve(puzzle, on_step=None, time_limit=60, population_size=20,
            and (not generations or generation < generations)):
         generation += 1
 
-        new_pop = []
+        if survivor == "mu_plus_lambda":
+            children = []
 
-        for _, grid in scored[:elite]:
-            new_pop.append((fitness_function(grid), [row[:] for row in grid]))
+            while len(children) < population_size:
+                offspring = make_offspring(scored, tournament_size, crossover_rate, mutation_rate,
+                                           selection, crossover_method, mutation)
+                children.append(improve_individual(offspring))
 
-        while len(new_pop) < population_size:
-            offspring = make_offspring(scored, tournament_size, crossover_rate, mutation_rate)
-            new_pop.append(improve_individual(offspring))
+            merged = scored + children
+            scored = sorted(merged, key=lambda individual: individual[0])[:population_size]
+        else:
+            new_pop = []
 
-        scored = sorted(new_pop, key=lambda individual: individual[0])
+            for _, grid in scored[:elite]:
+                new_pop.append((fitness_function(grid), [row[:] for row in grid]))
+
+            while len(new_pop) < population_size:
+                offspring = make_offspring(scored, tournament_size, crossover_rate, mutation_rate,
+                                           selection, crossover_method, mutation)
+                new_pop.append(improve_individual(offspring))
+
+            scored = sorted(new_pop, key=lambda individual: individual[0])
 
         if scored[0][0] < best_fit:
             best_fit = scored[0][0]

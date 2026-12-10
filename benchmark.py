@@ -2,12 +2,12 @@ import argparse
 import csv
 import statistics
 
-import backtracking
-import genetic
-import memetic
-from common import (run_with_metrics, fitness, normalize_puzzle, get_column_values,
+from algorithms import backtracking
+from algorithms import genetic
+from algorithms import memetic
+from core.common import (run_with_metrics, fitness, normalize_puzzle, get_column_values,
                     get_cage_values, cage_is_satisfied)
-from puzzles import PUZZLES
+from core.puzzles import PUZZLES
 
 SOLVERS = {"backtracking": backtracking.solve, "genetic": genetic.solve, "memetic": memetic.solve}
 
@@ -46,8 +46,11 @@ def final_fitness(grid, puzzle):
         return float("nan")
 
 
-def benchmark_one(algorithm, puzzle_name, runs, time_limit):
+def benchmark_one(algorithm, puzzle_name, runs, time_limit, operators=None):
     puzzle = PUZZLES[puzzle_name]
+    solver_options = {"time_limit": time_limit}
+    if algorithm != "backtracking":
+        solver_options.update(operators or {})
     times = []
     steps = []
     accuracies = []
@@ -56,7 +59,7 @@ def benchmark_one(algorithm, puzzle_name, runs, time_limit):
     error_messages = []
 
     for _ in range(runs):
-        metrics = run_with_metrics(SOLVERS[algorithm], puzzle, time_limit=time_limit)
+        metrics = run_with_metrics(SOLVERS[algorithm], puzzle, **solver_options)
         times.append(metrics["time"])
         steps.append(metrics["steps"])
         accuracies.append(constraint_accuracy(metrics["grid"], puzzle))
@@ -81,12 +84,12 @@ def benchmark_one(algorithm, puzzle_name, runs, time_limit):
     }
 
 
-def benchmark(algorithms, sizes, runs, time_limit):
+def benchmark(algorithms, sizes, runs, time_limit, operators=None):
     results = []
     for size in sizes:
         puzzle_name = f"{size}x{size}"
         for algorithm in algorithms:
-            result = benchmark_one(algorithm, puzzle_name, runs, time_limit)
+            result = benchmark_one(algorithm, puzzle_name, runs, time_limit, operators)
             results.append(result)
             print_result(result)
     return results
@@ -122,10 +125,21 @@ def main():
     parser.add_argument("--runs", type=int, default=1, help="runs per solver and puzzle")
     parser.add_argument("--time-limit", type=float, default=30, help="seconds per run")
     parser.add_argument("--csv", help="also write the results to this CSV file")
+    parser.add_argument("--selection", choices=genetic.SELECTION_METHODS, default="tournament",
+                        help="GA/MA parent selection")
+    parser.add_argument("--crossover", choices=genetic.CROSSOVER_METHODS, default="row_uniform",
+                        help="GA/MA crossover")
+    parser.add_argument("--mutation", choices=genetic.MUTATION_METHODS, default="swap",
+                        help="GA/MA mutation")
+    parser.add_argument("--survivor", choices=genetic.SURVIVOR_METHODS, default="generational",
+                        help="GA/MA survivor selection")
     arguments = parser.parse_args()
+    operators = {"selection": arguments.selection, "crossover_method": arguments.crossover,
+                 "mutation": arguments.mutation, "survivor": arguments.survivor}
 
     print_header()
-    results = benchmark(arguments.algorithms, arguments.sizes, arguments.runs, arguments.time_limit)
+    results = benchmark(arguments.algorithms, arguments.sizes, arguments.runs, arguments.time_limit,
+                        operators)
     if arguments.csv:
         save_csv(results, arguments.csv)
 

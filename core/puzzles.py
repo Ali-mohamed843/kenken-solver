@@ -1,4 +1,4 @@
-from common import generate
+from core.common import generate
 
 PUZZLES = {
     "4x4": generate(4, seed=14).to_dict(),
