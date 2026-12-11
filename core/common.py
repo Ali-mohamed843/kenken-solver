@@ -233,10 +233,20 @@ def fitness(grid, puzzle, normalized=False):
         elif not cage_is_satisfied(cage_values, cage["op"], cage["target"]):
             score += 1
 
-            if cage["op"] == "+":
-                distance_from_target = abs(sum(cage_values) - cage["target"])
-                largest_distance = 2 * grid_size
-                score += min(distance_from_target, largest_distance) / largest_distance * 0.5
+            operation, target = cage["op"], cage["target"]
+            if operation == "+":
+                off = abs(sum(cage_values) - target) / (2 * grid_size)
+            elif operation == "-":
+                off = abs(abs(cage_values[0] - cage_values[1]) - target) / grid_size
+            elif operation in ("*", "/"):
+                if operation == "*":
+                    value = product_of(cage_values)
+                else:
+                    value = max(cage_values) / min(cage_values)
+                off = (max(value, target) / min(value, target) - 1) / grid_size
+            else:
+                off = 1
+            score += min(off, 1) * 0.5
 
     return score
 
