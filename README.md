@@ -101,14 +101,14 @@ Same numbers as Experiment 1 in the report: 5 runs per puzzle, 30 s time limit, 
 
 | Puzzle | Backtracking | Genetic | Memetic |
 |---|---|---|---|
-| 4x4 | 5/5, 0.001 s | 5/5, 0.02 s | 5/5, 0.07 s |
-| 5x5 | 5/5, 0.003 s | 2/5, 2.56 s (91%) | 5/5, 0.66 s |
-| 6x6 | 5/5, 0.008 s | 1/5, 3.97 s (86%) | 5/5, 1.50 s |
-| 7x7 | 5/5, 0.024 s | 0/5, 5.03 s (78%) | 4/5, 11.7 s (99%) |
-| 8x8 | 5/5, 0.061 s | 0/5, 6.09 s (68%) | 2/5, 23.7 s (88%) |
-| 9x9 | 5/5, 0.27 s | 0/5, 8.36 s (61%) | 1/5, 29.8 s (83%) |
+| 4x4 | 5/5, 0.001 s | 5/5, 0.02 s | 5/5, 0.09 s |
+| 5x5 | 5/5, 0.003 s | 2/5, 2.35 s (92%) | 5/5, 0.64 s |
+| 6x6 | 5/5, 0.008 s | 1/5, 3.94 s (85%) | 5/5, 1.47 s |
+| 7x7 | 5/5, 0.024 s | 0/5, 5.61 s (82%) | 3/5, 17.7 s (98%) |
+| 8x8 | 5/5, 0.061 s | 0/5, 7.07 s (78%) | 4/5, 21.9 s (97%) |
+| 9x9 | 5/5, 0.27 s | 0/5, 9.55 s (64%) | 2/5, 28.2 s (91%) |
 
-Accuracy is the share of rows, columns and cages that are correct in the grid returned (100% when every run solved it). The GA's failed runs stopped at the 1000-generation limit; with 10,000 generations it solved the 5x5 in 4 of 5 runs (report, Experiment 4). The MA's failed runs hit the time limit.
+Accuracy is the share of rows, columns and cages that are correct in the grid returned (100% when every run solved it). The GA's failed runs stopped at the 1000-generation limit; with 3,000 generations it solved the 5x5 in 4 of 5 runs (report, Experiment 4). The MA's failed runs hit the time limit.
 
 ## Strengths and weaknesses
 
@@ -116,7 +116,7 @@ Accuracy is the share of rows, columns and cages that are correct in the grid re
 |---|---|---|---|
 | Finds a solution if one exists | Always | Not guaranteed | Not guaranteed |
 | Can prove "no solution" | Yes | No | No |
-| Speed (in this project) | Fastest: under 0.3 s up to 9x9 | Reliable only on 4x4; gets close on bigger grids | Reliable up to 6x6, mostly 7x7, sometimes 8x8 and 9x9 |
+| Speed (in this project) | Fastest: under 0.3 s up to 9x9 | Reliable only on 4x4; gets close on bigger grids | Reliable up to 6x6; solves 7x7 to 9x9 in some runs |
 | Result if stopped early | Partly filled grid | Best grid so far (complete, with a few mistakes) | Best grid so far |
 | Main weakness | Worst case is exponential | Gets stuck in local optima | Each generation is expensive (local search) |
 
